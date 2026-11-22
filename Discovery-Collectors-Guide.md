@@ -1,10 +1,15 @@
 # Discovery Collectors Guide
 
-Four collectors feed the same reconciliation pipeline (see
+Four network collectors feed the same reconciliation pipeline (see
 [Architecture Deep-Dive](Architecture-Deep-Dive)). All are synchronous,
 on-demand (`./scripts/discover.sh` or the dashboard's Discovery page — nothing
 runs on a schedule), and designed to never raise: a source that's unreachable
 or misconfigured reports that in the run summary rather than crashing.
+
+A fifth, the [software inventory](#software-inventory), works differently:
+it runs on the computers themselves, driven over ssh from a dev machine by
+`scripts/collect-software.sh`, and feeds the Software tab rather than the
+asset pipeline. It's on-demand too.
 
 ## UniFi
 
@@ -85,12 +90,14 @@ module's docstring for the naming-collision history behind that decision.
 
 ## local-host
 
-**Module:** `discovery/local_host.py` · **Needs:** macOS (`Darwin`) — a no-op
+**Module:** `discovery/local_host.py` · **Needs:** macOS or Linux — a no-op
 everywhere else
 
-A one-off collector for the Mac this app happens to be running on: reads its
-own serial number, model identifier, and model number straight from
-`system_profiler`, then finds its matching `Asset` row (by an existing serial
+A one-off collector for the machine this app happens to be running on: reads
+its own serial number, model identifier, and model number — from
+`system_profiler` on macOS, or the DMI tables under `/sys/class/dmi/id` on
+Linux (which have no marketing model number, so that field is left as it
+was) — then finds its matching `Asset` row (by an existing serial
 match, or by its own MAC addresses against `AssetInterface`) and writes the
 hardware identity onto it.
 
@@ -100,3 +107,33 @@ this from the dev machine reports the dev machine's own hardware; the useful
 run is the one triggered on the machine actually serving the app. It
 deliberately won't guess when more than one asset row matches — writing a
 serial onto the wrong asset is worse than writing none.
+
+## Software inventory
+
+**Modules:** `scripts/software-inventory/collect_unix.py` and
+`collect_windows.ps1` (run on each machine), `discovery/software_import.py`
+and `discovery/software_eol.py` (run on the host) · **Driven by:**
+`scripts/collect-software.sh` from a dev machine · **Needs:** ssh access from
+that dev machine to each machine and to the host
+
+Unlike the network collectors, this one runs *on* the machines it describes:
+the dev machine pipes a read-only collector to each over ssh (nothing is
+installed there), then pipes the JSON it prints to `software-import` on the
+host. The host is never given ssh access to the other machines. macOS reports
+apps, Homebrew formulae and casks and `brew vulns` findings; Debian-family
+Linux reports dpkg packages, pending and security updates, snaps and
+flatpaks; Windows reports registry-installed programs and Store apps. The
+importer drops the operating system itself, sorts the rest into application,
+library and base system, and merges the same software across machines and
+package managers into one row. `software-eol` then adds end-of-life dates from
+endoflife.date. The Software tab grades each row red/amber/green from
+vulnerabilities, supportability and the age of the installed version, at
+render time, and shows its reasons.
+
+**Limitations:** vulnerability data exists only where the machine has a
+scanner the collector can read: `brew vulns` for Homebrew formulae, and the
+distribution's security pocket for Linux packages. Mac apps, casks, snaps,
+flatpaks and Windows programs are graded on age, end of life and pending
+updates only. Publication dates for Mac apps and Windows programs are file
+dates, so they're approximate. A machine that's off when the script runs keeps
+its previous list until the next run.
