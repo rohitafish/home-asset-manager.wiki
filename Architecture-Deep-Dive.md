@@ -123,6 +123,11 @@ A few explicit rules stop discovery from clobbering good data on a later run:
   populated consistently no matter which collector found the device.
 - **Lifecycle-gated reclassification** — `asset_type` only auto-updates while
   an asset is still `discovered`; once triaged to `active`, its type is frozen.
+- **Decommissioned assets are kept, but out of the way** — the row, notes and
+  purchase data stay in the database, while the Assets list, the default
+  Valuables view, Locations and the Summary leave them out. If the device
+  rejoins the network, discovery updates its last-seen time and leaves it
+  decommissioned.
 - **Per-VLAN gateway addresses attach to the router**, not new phantom assets
   — see the README for the exact matching logic.
 
@@ -211,6 +216,7 @@ and [Security Model](Security-Model).
 | `SoftwareItem` | One distinct piece of software across every machine (one row on the Software tab) |
 | `SoftwareInstall` | That software on one machine, as one package manager sees it: version, publication date, pending updates, known vulnerabilities, end-of-life facts |
 | `SoftwareHost` | When each machine's software was last collected, and its platform and OS |
+| `SoftwareNote` | An append-only review note on a piece of software (the Software tab's Notes column) |
 
 ## Entry points
 
